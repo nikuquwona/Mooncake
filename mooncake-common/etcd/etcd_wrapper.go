@@ -228,6 +228,15 @@ func NewStoreEtcdClient(endpoints *C.char, errMsg **C.char) int {
 	cli, err := clientv3.New(clientv3.Config{
 		Endpoints:   validEndpoints,
 		DialTimeout: 5 * time.Second,
+		// Detect frozen etcd nodes (e.g. SIGSTOP) that keep TCP alive but
+		// stop responding. Without keepalive the gRPC connection stays READY
+		// indefinitely, causing every request routed to the frozen node to
+		// block until the per-call 5 s context deadline, looping forever.
+		// With these values the frozen connection is detected within ~8 s and
+		// removed from the round-robin pool so requests fail over to healthy
+		// nodes before the next re-election attempt.
+		DialKeepaliveTime:    5 * time.Second,
+		DialKeepaliveTimeout: 3 * time.Second,
 	})
 
 	if err != nil {
